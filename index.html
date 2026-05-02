@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>万能单位换算</title>
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #f0f2f5;
+    color: #333;
+    min-height: 100vh;
+  }
+  .header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: #fff;
+    padding: 24px 20px;
+    text-align: center;
+  }
+  .header h1 { font-size: 24px; font-weight: 600; }
+  .header p { font-size: 14px; opacity: 0.85; margin-top: 4px; }
+  .container { max-width: 640px; margin: 0 auto; padding: 16px; }
+  .category-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 8px;
+    margin-bottom: 20px;
+  }
+  .category-btn {
+    padding: 10px 8px;
+    border: 2px solid #e0e0e0;
+    border-radius: 10px;
+    background: #fff;
+    cursor: pointer;
+    font-size: 14px;
+    text-align: center;
+    transition: all 0.2s;
+  }
+  .category-btn:hover { border-color: #667eea; background: #f8f9ff; }
+  .category-btn.active {
+    border-color: #667eea;
+    background: #667eea;
+    color: #fff;
+  }
+  .category-btn .icon { font-size: 20px; display: block; margin-bottom: 2px; }
+  .input-section {
+    background: #fff;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  }
+  .input-section label {
+    display: block;
+    font-size: 13px;
+    color: #666;
+    margin-bottom: 6px;
+    font-weight: 500;
+  }
+  .input-row {
+    display: flex;
+    gap: 12px;
+  }
+  .input-row input {
+    flex: 1;
+    padding: 12px 16px;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    font-size: 18px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .input-row input:focus { border-color: #667eea; }
+  .input-row select {
+    padding: 12px;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    font-size: 16px;
+    outline: none;
+    background: #fff;
+    min-width: 100px;
+  }
+  .results {
+    display: grid;
+    gap: 8px;
+  }
+  .result-item {
+    background: #fff;
+    border-radius: 10px;
+    padding: 14px 18px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    transition: background 0.15s;
+  }
+  .result-item:hover { background: #f8f9ff; }
+  .result-item .unit-label { color: #666; font-size: 14px; }
+  .result-item .unit-value {
+    font-size: 18px;
+    font-weight: 600;
+    color: #333;
+    font-variant-numeric: tabular-nums;
+  }
+  .result-item.source {
+    background: #f0f0ff;
+    border: 1px solid #667eea40;
+  }
+  .result-item.source .unit-value { color: #667eea; }
+  .footer { text-align: center; padding: 20px; color: #999; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>万能单位换算</h1>
+  <p>选择单位类别，输入数值即可实时换算</p>
+</div>
+
+<div class="container">
+  <div class="category-grid" id="categoryGrid"></div>
+
+  <div class="input-section">
+    <label for="valueInput">输入数值</label>
+    <div class="input-row">
+      <input type="number" id="valueInput" value="1" step="any">
+      <select id="unitSelect"></select>
+    </div>
+  </div>
+
+  <div class="results" id="results"></div>
+  <div class="footer">输入即换算 · 支持 12 种单位类别</div>
+</div>
+
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js');
+}
+</script>
+<script>
+// ========== 单位定义 ==========
+const categories = {
+  length: {
+    name: '长度', icon: '📏',
+    base: 'm',
+    units: {
+      m:   { name: '米', toBase: 1 },
+      km:  { name: '千米', toBase: 1000 },
+      cm:  { name: '厘米', toBase: 0.01 },
+      mm:  { name: '毫米', toBase: 0.001 },
+      um:  { name: '微米', toBase: 1e-6 },
+      nm:  { name: '纳米', toBase: 1e-9 },
+      mile:{ name: '英里', toBase: 1609.344 },
+      yard:{ name: '码', toBase: 0.9144 },
+      ft:  { name: '英尺', toBase: 0.3048 },
+      inch:{ name: '英寸', toBase: 0.0254 },
+      nmi: { name: '海里', toBase: 1852 },
+      li:  { name: '里', toBase: 500 },
+      chi: { name: '尺', toBase: 1/3 },
+    }
+  },
+  weight: {
+    name: '重量', icon: '⚖️',
+    base: 'kg',
+    units: {
+      kg:  { name: '千克', toBase: 1 },
+      g:   { name: '克', toBase: 0.001 },
+      mg:  { name: '毫克', toBase: 1e-6 },
+      t:   { name: '吨', toBase: 1000 },
+      lb:  { name: '磅', toBase: 0.45359237 },
+      oz:  { name: '盎司', toBase: 0.0283495 },
+      st:  { name: '英石', toBase: 6.35029 },
+      jin: { name: '斤', toBase: 0.5 },
+      liang:{ name: '两', toBase: 0.05 },
+      ct:  { name: '克拉', toBase: 0.0002 },
+    }
+  },
+  temperature: {
+    name: '温度', icon: '🌡️',
+    base: 'K',
+    isTemperature: true,
+    units: {
+      K:  { name: '开尔文', toBase: v => v, fromBase: v => v },
+      C:  { name: '摄氏度', toBase: v => v + 273.15, fromBase: v => v - 273.15 },
+      F:  { name: '华氏度', toBase: v => (v + 459.67) * 5/9, fromBase: v => v * 9/5 - 459.67 },
+    }
+  },
+  area: {
+    name: '面积', icon: '📐',
+    base: 'm2',
+    units: {
+      m2:   { name: '平方米', toBase: 1 },
+      km2:  { name: '平方千米', toBase: 1e6 },
+      cm2:  { name: '平方厘米', toBase: 1e-4 },
+      mm2:  { name: '平方毫米', toBase: 1e-6 },
+      ha:   { name: '公顷', toBase: 10000 },
+      acre: { name: '英亩', toBase: 4046.856 },
+      sqft: { name: '平方英尺', toBase: 0.092903 },
+      sqin: { name: '平方英寸', toBase: 0.00064516 },
+      sqmi: { name: '平方英里', toBase: 2.58999e6 },
+      mu:   { name: '亩', toBase: 666.667 },
+      sqyd: { name: '平方码', toBase: 0.836127 },
+    }
+  },
+  volume: {
+    name: '体积', icon: '🧊',
+    base: 'L',
+    units: {
+      L:    { name: '升', toBase: 1 },
+      mL:   { name: '毫升', toBase: 0.001 },
+      m3:   { name: '立方米', toBase: 1000 },
+      gal:  { name: '加仑(美)', toBase: 3.78541 },
+      galUK:{ name: '加仑(英)', toBase: 4.54609 },
+      qt:   { name: '夸脱(美)', toBase: 0.946353 },
+      pt:   { name: '品脱(美)', toBase: 0.473176 },
+      cup:  { name: '杯', toBase: 0.236588 },
+      floz: { name: '液盎司(美)', toBase: 0.0295735 },
+      tbsp: { name: '汤匙', toBase: 0.0147868 },
+      tsp:  { name: '茶匙', toBase: 0.00492892 },
+    }
+  },
+  speed: {
+    name: '速度', icon: '🚀',
+    base: 'm/s',
+    units: {
+      'm/s':  { name: '米/秒', toBase: 1 },
+      'km/h': { name: '千米/时', toBase: 1/3.6 },
+      mph:    { name: '英里/时', toBase: 0.44704 },
+      kn:     { name: '节', toBase: 0.514444 },
+      'ft/s': { name: '英尺/秒', toBase: 0.3048 },
+      mach:   { name: '马赫', toBase: 343 },
+      c:      { name: '光速', toBase: 299792458 },
+    }
+  },
+  time: {
+    name: '时间', icon: '⏱️',
+    base: 's',
+    units: {
+      s:   { name: '秒', toBase: 1 },
+      ms:  { name: '毫秒', toBase: 0.001 },
+      min: { name: '分钟', toBase: 60 },
+      h:   { name: '小时', toBase: 3600 },
+      d:   { name: '天', toBase: 86400 },
+      wk:  { name: '周', toBase: 604800 },
+      mo:  { name: '月(30天)', toBase: 2592000 },
+      yr:  { name: '年(365天)', toBase: 31536000 },
+    }
+  },
+  data: {
+    name: '数据存储', icon: '💾',
+    base: 'B',
+    units: {
+      B:  { name: '字节', toBase: 1 },
+      KB: { name: 'KB', toBase: 1024 },
+      MB: { name: 'MB', toBase: 1048576 },
+      GB: { name: 'GB', toBase: 1073741824 },
+      TB: { name: 'TB', toBase: 1099511627776 },
+      PB: { name: 'PB', toBase: 1125899906842624 },
+      b:  { name: '比特', toBase: 0.125 },
+      Kb: { name: 'Kb', toBase: 128 },
+      Mb: { name: 'Mb', toBase: 131072 },
+      Gb: { name: 'Gb', toBase: 134217728 },
+    }
+  },
+  pressure: {
+    name: '压力', icon: '💨',
+    base: 'Pa',
+    units: {
+      Pa:  { name: '帕斯卡', toBase: 1 },
+      kPa: { name: '千帕', toBase: 1000 },
+      MPa: { name: '兆帕', toBase: 1e6 },
+      bar: { name: '巴', toBase: 100000 },
+      atm: { name: '标准大气压', toBase: 101325 },
+      mmHg:{ name: '毫米汞柱', toBase: 133.322 },
+      psi: { name: 'PSI', toBase: 6894.76 },
+    }
+  },
+  energy: {
+    name: '能量', icon: '⚡',
+    base: 'J',
+    units: {
+      J:  { name: '焦耳', toBase: 1 },
+      kJ: { name: '千焦', toBase: 1000 },
+      cal:{ name: '卡路里', toBase: 4.184 },
+      kcal:{ name: '千卡', toBase: 4184 },
+      Wh: { name: '瓦时', toBase: 3600 },
+      kWh:{ name: '千瓦时', toBase: 3600000 },
+      eV: { name: '电子伏特', toBase: 1.602e-19 },
+      BTU:{ name: 'BTU', toBase: 1055.06 },
+    }
+  },
+  power: {
+    name: '功率', icon: '🔌',
+    base: 'W',
+    units: {
+      W:   { name: '瓦特', toBase: 1 },
+      kW:  { name: '千瓦', toBase: 1000 },
+      MW:  { name: '兆瓦', toBase: 1e6 },
+      hp:  { name: '马力', toBase: 745.7 },
+      'ft·lb/s': { name: '英尺·磅/秒', toBase: 1.35582 },
+    }
+  },
+  angle: {
+    name: '角度', icon: '📐',
+    base: 'deg',
+    units: {
+      deg: { name: '度', toBase: 1 },
+      rad: { name: '弧度', toBase: 180 / Math.PI },
+      grad:{ name: '梯度', toBase: 0.9 },
+      arcmin:{ name: '分', toBase: 1/60 },
+      arcsec:{ name: '秒', toBase: 1/3600 },
+    }
+  },
+};
+
+// ========== 换算函数 ==========
+function convert(value, fromKey, category) {
+  const defs = category.units;
+  const from = defs[fromKey];
+
+  // 先转成标准值
+  let baseVal;
+  if (category.isTemperature) {
+    baseVal = from.toBase(value);
+  } else {
+    baseVal = value * from.toBase;
+  }
+
+  // 再转成各个单位
+  const results = {};
+  for (const [key, def] of Object.entries(defs)) {
+    if (category.isTemperature) {
+      results[key] = def.fromBase(baseVal);
+    } else {
+      results[key] = baseVal / def.toBase;
+    }
+  }
+  return results;
+}
+
+function formatNum(n) {
+  if (!isFinite(n)) return '—';
+  if (Math.abs(n) >= 1e12 || (Math.abs(n) < 1e-10 && n !== 0)) return n.toExponential(4);
+  const str = String(Math.round(n * 1e10) / 1e10);
+  const parts = str.split('.');
+  if (parts.length === 1) return str;
+  // 最多保留 6 位有效小数，去掉多余的 0
+  const trimmed = parts[1].replace(/0+$/, '');
+  if (trimmed.length <= 4) return parts[0] + '.' + trimmed;
+  return n.toPrecision(6).replace(/0+$/, '').replace(/\.$/, '');
+}
+
+// ========== DOM 操作 ==========
+let currentCategory = 'length';
+let currentValue = 1;
+let currentUnit = 'm';
+
+function renderCategories() {
+  const grid = document.getElementById('categoryGrid');
+  grid.innerHTML = '';
+  for (const [key, cat] of Object.entries(categories)) {
+    const btn = document.createElement('button');
+    btn.className = 'category-btn' + (key === currentCategory ? ' active' : '');
+    btn.innerHTML = `<span class="icon">${cat.icon}</span>${cat.name}`;
+    btn.onclick = () => switchCategory(key);
+    grid.appendChild(btn);
+  }
+}
+
+function renderUnitSelect() {
+  const cat = categories[currentCategory];
+  const sel = document.getElementById('unitSelect');
+  sel.innerHTML = '';
+  for (const [key, def] of Object.entries(cat.units)) {
+    const opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = def.name;
+    if (key === currentUnit) opt.selected = true;
+    sel.appendChild(opt);
+  }
+}
+
+function renderResults(values) {
+  const container = document.getElementById('results');
+  container.innerHTML = '';
+  const cat = categories[currentCategory];
+  const catEntries = Object.entries(cat.units);
+
+  // 把当前单位排到最前面
+  const sorted = [...catEntries];
+  const idx = sorted.findIndex(([k]) => k === currentUnit);
+  if (idx > 0) {
+    const [item] = sorted.splice(idx, 1);
+    sorted.unshift(item);
+  }
+
+  for (const [key, def] of sorted) {
+    const div = document.createElement('div');
+    div.className = 'result-item' + (key === currentUnit ? ' source' : '');
+    div.innerHTML = `
+      <span class="unit-label">${def.name}</span>
+      <span class="unit-value">${formatNum(values[key])}</span>
+    `;
+    container.appendChild(div);
+  }
+}
+
+function switchCategory(key) {
+  currentCategory = key;
+  const cat = categories[key];
+  // 选择该类别下的默认单位
+  const unitKeys = Object.keys(cat.units);
+  currentUnit = unitKeys[0];
+
+  document.querySelectorAll('.category-btn').forEach((btn, i) => {
+    const catKeys = Object.keys(categories);
+    btn.className = 'category-btn' + (catKeys[i] === key ? ' active' : '');
+  });
+
+  renderUnitSelect();
+  updateResults();
+}
+
+function updateResults() {
+  const input = document.getElementById('valueInput');
+  currentValue = parseFloat(input.value) || 0;
+  const cat = categories[currentCategory];
+  const results = convert(currentValue, currentUnit, cat);
+  renderResults(results);
+}
+
+// ========== 事件绑定 ==========
+document.getElementById('valueInput').addEventListener('input', updateResults);
+document.getElementById('unitSelect').addEventListener('change', (e) => {
+  currentUnit = e.target.value;
+  updateResults();
+});
+
+// ========== 启动 ==========
+renderCategories();
+renderUnitSelect();
+updateResults();
+</script>
+</body>
+</html>
